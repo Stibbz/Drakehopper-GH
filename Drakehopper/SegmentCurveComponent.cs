@@ -19,9 +19,11 @@ namespace Drakehopper
 
     public SegmentCurveComponent()
       : base("Segment Curve", "SegCrv",
-             "Splits a curve into straight runs of whole elements. Each run holds at least Min elements, " +
-             "starts and ends on the curve and stays within Dev of it; the angle between consecutive runs never " +
-             "exceeds Ang. Each run is made as long as the rules allow.",
+             "Splits a curve into straight runs of whole elements, walking the curve once from its start " +
+             "(greedy, no backtracking). Each run holds at least Min elements, starts and ends on the curve and " +
+             "stays within Dev of it; the angle between consecutive runs never exceeds Ang. " +
+             "Fast and predictable, but it may stop early on tight bends. " +
+             "For a search over the whole curve use Segment Curve (Optimized).",
              "Drakehopper", "Util")
     { }
 
@@ -33,12 +35,21 @@ namespace Drakehopper
     {
       pManager.AddCurveParameter("Curve", "C", "Reference curve or polyline.", GH_ParamAccess.item);
       pManager.AddIntegerParameter("Min elements", "Min", "Minimum elements per straight run (10 = 10 x element length).", GH_ParamAccess.item);
+      pManager.AddIntegerParameter("Max elements", "Max", "Optional maximum elements per straight run. Not set (or 0) = runs as long as the rules allow.", GH_ParamAccess.item);
       pManager.AddNumberParameter("Max deviation", "Dev", "Maximum distance between runs and the reference curve, in mm.", GH_ParamAccess.item);
       pManager.AddNumberParameter("Element length", "Len", "Element length in mm. Default 1400.", GH_ParamAccess.item, 1400.0);
       pManager.AddNumberParameter("Max angle", "Ang", "Maximum angle between consecutive runs, in degrees. Default 5.", GH_ParamAccess.item, 5.0);
       pManager.AddBooleanParameter("Connect last", "Last",
         "Draw the final leftover part (shorter than Min elements) as one run of round(rest / element length) elements, " +
         "if it keeps Dev and Ang. Default true.", GH_ParamAccess.item, true);
+      pManager.AddIntegerParameter("Objective", "Obj",
+        "Optional. How each run is chosen, one run at a time from the curve start (no looking ahead). " +
+        "0 = Longest (default): each run is as long as the rules allow. " +
+        "1 = Lowest deviation: each run uses the length with the lowest deviation. " +
+        "Can stall on tight bends because an earlier run may end where the next one cannot fit; " +
+        "use Segment Curve (Optimized) to search the whole curve.", GH_ParamAccess.item, 0);
+      pManager[2].Optional = true;
+      pManager[7].Optional = true;
     }
 
     protected override void RegisterOutputParams(GH_OutputParamManager pManager)
@@ -56,15 +67,20 @@ namespace Drakehopper
       bool connectLast = true;
       DA.GetData(0, ref crv);
       if (!DA.GetData(1, ref minElem)) return;
-      if (!DA.GetData(2, ref maxDev)) return;
-      DA.GetData(3, ref elemLen);
-      DA.GetData(4, ref maxAngle);
-      DA.GetData(5, ref connectLast);
+      int maxElem = 0, behaviour = 0;
+      DA.GetData(2, ref maxElem);
+      if (!DA.GetData(3, ref maxDev)) return;
+      DA.GetData(4, ref elemLen);
+      DA.GetData(5, ref maxAngle);
+      DA.GetData(6, ref connectLast);
+      DA.GetData(7, ref behaviour);
       if (elemLen <= 0) elemLen = 1400.0;
       if (maxAngle <= 0) maxAngle = 5.0;
+      double maxLen = maxElem > 0 ? maxElem * elemLen : 0.0;
 
       var points = new List<Point3d>();
-      string info = Run(crv, minElem, maxDev, elemLen, maxAngle, connectLast, points);
+      string info = Run(crv, minElem, maxDev, elemLen, maxAngle, connectLast, maxLen, behaviour == 1, points);
+
 
       if (points.Count >= 2)
       {
@@ -78,7 +94,7 @@ namespace Drakehopper
 
     private enum Status { Ok, Short, Dev, Ang }
 
-    private static double SegDist(Point3d p, Point3d a, Point3d b)
+    internal static double SegDist(Point3d p, Point3d a, Point3d b)
     {
       Vector3d ab = b - a, ap = p - a;
       double l2 = ab * ab;
@@ -86,14 +102,14 @@ namespace Drakehopper
       return p.DistanceTo(a + ab * t);
     }
 
-    private static Vector3d Unit(Point3d a, Point3d b)
+    internal static Vector3d Unit(Point3d a, Point3d b)
     {
       Vector3d v = b - a;
       v.Unitize();
       return v;
     }
 
-    private static double AngleDeg(Vector3d? prev, Point3d a, Point3d b)
+    internal static double AngleDeg(Vector3d? prev, Point3d a, Point3d b)
     {
       if (!prev.HasValue) return 0.0;
       double dot = Math.Max(-1.0, Math.Min(1.0, prev.Value * Unit(a, b)));
@@ -101,7 +117,7 @@ namespace Drakehopper
     }
 
     private static string Run(Curve crv, int minElemIn, double maxDev, double elem, double angMax,
-                              bool connectLast, List<Point3d> outPts)
+                              bool connectLast, double maxLen, bool minDev, List<Point3d> outPts)
     {
       if (crv == null) return "RESULT: FAILED\nCause: no curve input";
       int nMin = Math.Max(1, minElemIn);
@@ -144,6 +160,8 @@ namespace Drakehopper
         return (Status.Ok, end, j, dev, ang);
       }
 
+      int maxN = maxLen > 0 ? Math.Max(nMin, (int)Math.Floor(maxLen / elem + 1e-9)) : int.MaxValue;
+
       outPts.Add(X[0]);
       int iCurrent = 0;
       Point3d startPt = X[0];
@@ -164,12 +182,14 @@ namespace Drakehopper
           jj = r.j;
           if (r.st == Status.Ok)
           {
-            best = (r.end, r.j, nn, r.dev, r.ang);
+            // default: keep the longest feasible run; min-deviation mode: keep the lowest-deviation one
+            if (!best.HasValue || !minDev || r.dev <= best.Value.dev) best = (r.end, r.j, nn, r.dev, r.ang);
+            if (nn >= maxN) break;
             nn++;
             continue;
           }
           if (nn == nMin) stop = (r.st, r.dev, r.ang, S[iCurrent]);
-          if (r.st == Status.Ang) { nn++; continue; }   // a longer run may fix the angle
+          if (r.st == Status.Ang && nn < maxN) { nn++; continue; }   // a longer run may fix the angle
           break;
         }
         if (!best.HasValue) break;
@@ -272,3 +292,4 @@ namespace Drakehopper
     }
   }
 }
+
