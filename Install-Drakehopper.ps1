@@ -130,16 +130,31 @@ function Complete {
     Set-Status $Text $Color
 }
 
+# Processes that may hold Drakehopper.gha open: Rhino itself, or Revit when Rhino.Inside.Revit
+# has loaded Rhino into it (then Revit must be closed to release the file).
+function Get-RhinoHosts {
+    foreach ($process in @(Get-Process -Name Rhino, Revit -ErrorAction SilentlyContinue)) {
+        if ($process.ProcessName -eq "Rhino") { $process; continue }
+        try {
+            $hasRhino = $process.Modules | Where-Object { $_.ModuleName -in @("RhinoCommon.dll", "Grasshopper.dll") }
+            if ($hasRhino) { $process }
+        } catch {
+            # Modules not readable: treat Revit as a host to be safe.
+            $process
+        }
+    }
+}
 # ---- Work ------------------------------------------------------------------
 function Install-Drakehopper {
-    if (Get-Process -Name Rhino -ErrorAction SilentlyContinue) {
-        Set-Status "Rhino is running. Close it to continue; a loaded .gha is locked." "DarkOrange"
-        while (Get-Process -Name Rhino -ErrorAction SilentlyContinue) {
+    $blocking = @(Get-RhinoHosts)
+    if ($blocking.Count -gt 0) {
+        $names = ($blocking | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join " and "
+        Set-Status "Close $names to continue. Rhino is loaded there and keeps Drakehopper.gha locked." "DarkOrange"
+        while (@(Get-RhinoHosts).Count -gt 0) {
             if ($script:cancelled) { return }
             Wait-Ui 500
         }
     }
-
     Set-Status "Checking the latest release..."
     $release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" `
         -Headers @{ "User-Agent" = "Drakehopper-Installer" }
