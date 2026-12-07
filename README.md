@@ -92,23 +92,24 @@ Turns a section line/curve into a vertical plane, the same as HFrame, DePlane an
 curve, **t** the position (default 0; **N** true = normalized 0-1, false = raw curve parameter). The plane's X
 axis follows the curve's horizontal direction and its Y axis is world Z. Output: **Pl**.
 
+## Installing
+
+Download only [`Install-Components.ps1`](https://raw.githubusercontent.com/Stibbz/Drakehopper-GH/main/Install-Components.ps1), close Rhino, and run it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-Components.ps1
+```
+
+It downloads the latest release from GitHub and installs `Drakehopper.gha` into Grasshopper's Libraries folder. No .NET SDK needed. Restart Rhino and Grasshopper afterwards.
+
 ## Building
 
-Requirements: Windows, Rhino 8 installed in `C:\Program Files\Rhino 8`, and the .NET SDK.
+Requires the .NET SDK (the Grasshopper NuGet package is used, so Rhino is not needed to build).
 
 ```powershell
 dotnet build Drakehopper -c Release
 ```
 
-The project references `RhinoCommon.dll`, `Grasshopper.dll` and `GH_IO.dll` from the Rhino install. If Rhino
-is installed elsewhere, pass the path: `dotnet build Drakehopper -c Release -p:RhinoDir="D:\Rhino 8"`.
+## Releasing
 
-## Installing
-
-Copy the built plugin to Grasshopper's user library folder (close Rhino first; a loaded `.gha` is locked):
-
-```powershell
-Copy-Item Drakehopper\bin\Release\Drakehopper.gha "$env:APPDATA\Grasshopper\Libraries\" -Force
-```
-
-Restart Rhino and Grasshopper.
+Publish a GitHub Release with a tag like `v1.1.0`. The `Release Drakehopper` workflow builds the plugin and attaches `Drakehopper.gha` to it.

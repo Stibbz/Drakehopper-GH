@@ -1,54 +1,34 @@
 <#
-Standalone installer: download only this script. It fetches the latest source from GitHub,
-builds it, and installs the .gha (and any .ghuser) into %APPDATA%\Grasshopper.
+Standalone installer: download only this script and run it. It fetches the latest
+Drakehopper release from GitHub and installs it into %APPDATA%\Grasshopper\Libraries.
+No .NET SDK needed. Close Rhino first, otherwise a loaded .gha is locked.
 
-Usage:  .\Install-Components.ps1 [-Branch main] [-RhinoDir "C:\Program Files\Rhino 8"]
-Requires the .NET SDK and Rhino 8. Close Rhino first, otherwise a loaded .gha is locked.
+Usage:  .\Install-Components.ps1 [-Repo Stibbz/Drakehopper-GH]
 #>
 param(
-    [string]$Repo = "Stibbz/Drakehopper-GH",
-    [string]$Branch = "main",
-    [string]$Configuration = "Release",
-    [string]$RhinoDir = "C:\Program Files\Rhino 8"
+    [string]$Repo = "Stibbz/Drakehopper-GH"
 )
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    throw "The .NET SDK is required (https://dotnet.microsoft.com/download)."
+if (Get-Process Rhino -ErrorAction SilentlyContinue) {
+    throw "Rhino is running. Close it and run this again."
 }
 
-$work = Join-Path $env:TEMP ("Drakehopper-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
-try {
-    $zip = Join-Path $work "src.zip"
-    Write-Host "Downloading https://github.com/$Repo ($Branch)..."
-    Invoke-WebRequest "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $zip -UseBasicParsing
-    Expand-Archive $zip -DestinationPath $work -Force
-    $root = (Get-ChildItem $work -Directory | Select-Object -First 1).FullName
+Write-Host "Checking latest release of $Repo..."
+$release = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" `
+    -Headers @{ "User-Agent" = "Drakehopper-Installer" }
+$asset = $release.assets | Where-Object { $_.name -eq "Drakehopper.gha" } | Select-Object -First 1
+if (-not $asset) { throw "Release $($release.tag_name) has no Drakehopper.gha asset." }
 
-    Get-ChildItem $root -Recurse -Filter *.csproj | ForEach-Object {
-        dotnet build $_.FullName -c $Configuration "-p:RhinoDir=$RhinoDir"
-        if ($LASTEXITCODE -ne 0) { throw "Build failed: $($_.Name)" }
-    }
+$libs = Join-Path $env:APPDATA "Grasshopper\Libraries"
+New-Item -ItemType Directory -Force -Path $libs | Out-Null
+$target = Join-Path $libs "Drakehopper.gha"
 
-    $libs = Join-Path $env:APPDATA "Grasshopper\Libraries"
-    $userObjs = Join-Path $env:APPDATA "Grasshopper\UserObjects"
-    New-Item -ItemType Directory -Force -Path $libs, $userObjs | Out-Null
+$temp = Join-Path $env:TEMP "Drakehopper.gha.download"
+Invoke-WebRequest $asset.browser_download_url -OutFile $temp -UseBasicParsing
+Move-Item $temp $target -Force
+Unblock-File $target
 
-    $gha = @(Get-ChildItem $root -Recurse -Filter *.gha |
-        Where-Object { $_.FullName -match "\\bin\\$Configuration\\" })
-    if (-not $gha) { throw "Build produced no .gha." }
-    foreach ($f in $gha) {
-        Copy-Item $f.FullName $libs -Force
-        Write-Host "Installed $($f.Name) -> $libs"
-    }
-    Get-ChildItem $root -Recurse -Filter *.ghuser | ForEach-Object {
-        Copy-Item $_.FullName $userObjs -Force
-        Write-Host "Installed $($_.Name) -> $userObjs"
-    }
-    Write-Host "Done. Restart Rhino."
-}
-finally {
-    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
-}
+Write-Host "Installed Drakehopper $($release.tag_name) -> $target"
+Write-Host "Restart Rhino and Grasshopper."
