@@ -1,7 +1,7 @@
 name: Release Drakehopper
 
 # Publish a GitHub Release (tag like v1.2.0) and this builds Drakehopper.gha
-# and attaches it to that release. Install-Components.ps1 downloads it from there.
+# and attaches it to that release. Install-Drakehopper.ps1 downloads it from there.
 
 on:
   release:

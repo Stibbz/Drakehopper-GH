@@ -131,13 +131,13 @@ curve, with its Y axis along world Z (the same as HFrame, DePlane and Plane(O, X
 Output: **Pl**.
 ## Installing
 
-Download only [`Install-Components.ps1`](https://raw.githubusercontent.com/Stibbz/Drakehopper-GH/main/Install-Components.ps1), close Rhino, and run it:
+Download only [`Install-Drakehopper.ps1`](https://raw.githubusercontent.com/Stibbz/Drakehopper-GH/main/Install-Drakehopper.ps1), close Rhino, and run it:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-Components.ps1
+powershell -ExecutionPolicy Bypass -File .\Install-Drakehopper.ps1
 ```
 
-It downloads the latest release from GitHub and installs `Drakehopper.gha` into Grasshopper's Libraries folder. No .NET SDK needed. Restart Rhino and Grasshopper afterwards.
+It opens a small installer window, downloads the latest release from GitHub and installs `Drakehopper.gha` into Grasshopper's Libraries folder. No .NET SDK needed. Restart Rhino and Grasshopper afterwards.
 
 ## Building
 
