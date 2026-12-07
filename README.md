@@ -1,15 +1,14 @@
 # Drakehopper-GH
 
-Custom Grasshopper components.
+Custom Grasshopper components for Rhino 8, written in C#. All components are found under **Drakehopper > Util**, except Auto Internalise (**Params > Util**).
 
-Custom Grasshopper components for Rhino 8, written in C#.
-
-| Component | Folder | What it does |
-|---|---|---|
-| Auto Internalise | [`Drakehopper/`](Drakehopper) | Keeps a definition runnable on its own by internalizing data referenced from Rhino and Rhino.Inside.Revit. |
-| Segment Curve | [`Drakehopper/`](Drakehopper) | Splits a curve into straight runs of whole elements within a deviation and angle limit. |
-| Section Plane | [`Drakehopper/`](Drakehopper) | Turns a section line/curve into a vertical plane at a curve parameter. |
-
+| Component | What it does |
+|---|---|
+| [Auto Internalise](#auto-internalise) | Keeps a definition runnable on its own by internalizing data referenced from Rhino and Rhino.Inside.Revit. |
+| [Segment Curve](#segment-curve) | Splits a curve into straight runs of whole elements within a deviation and angle limit (fast, greedy). |
+| [Segment Curve (Optimized)](#segment-curve-optimized) | Same rules, but searches the whole curve with backtracking so it finds a solution whenever one exists. |
+| [Divide Dist Along Curve](#divide-dist-along-curve) | Divide Distance with a different chord distance per step. |
+| [Section Plane](#section-plane) | Turns a section line/curve into a plane at a curve parameter. |
 ## Auto Internalise
 
 Found under **Params → Util → Auto Internalise**.
@@ -64,34 +63,72 @@ single undo step.
   Geometry Pipeline, the Rhino 8 model components (Query Model Objects, Model Object, …) and scripts that
   read the Rhino document.
 
+
 ## Segment Curve
 
-Found under **Drakehopper  Util  Segment Curve** (`SegCrv`).
+Nickname `SegCrv`.
 
 Splits a reference curve into straight runs made of whole elements (default 1400 mm each). Each run holds
 at least **Min** elements, starts and ends on the curve, and stays within **Dev** of it. The angle
-between consecutive runs never exceeds **Ang**. Each run is made as long as the rules allow.
+between consecutive runs never exceeds **Ang**. It walks the curve once from the start and never backtracks,
+so it is fast but can stop early on tight bends. Use the Optimized version for those.
 
 | Input | Meaning |
 |---|---|
 | **C** | Reference curve or polyline. |
 | **Min** | Minimum elements per straight run (10 = 10 x element length). |
+| **Max** | Optional. Maximum elements per straight run. Not set or 0 = as long as the rules allow. |
 | **Dev** | Maximum distance from the reference curve, in mm. |
 | **Len** | Element length in mm (default 1400). |
 | **Ang** | Maximum angle between runs, in degrees (default 5). |
 | **Last** | Draw the leftover part shorter than Min as one final run if it keeps Dev and Ang (default true). |
+| **Obj** | Optional. 0 = Longest runs (default), 1 = Lowest deviation per run. |
 
 Outputs: **PL** (segmented polyline), **Pts** (run start/end points), **I** (report with sections, max angle,
 max deviation, and the reason if it fails or leaves part of the curve unsegmented).
 
+## Segment Curve (Optimized)
+
+Nickname `SegOpt`. Same inputs and outputs as Segment Curve.
+
+Searches the whole curve: if a run choice makes a later run impossible, earlier runs are changed
+(backtracking), so run end points can differ from Segment Curve. Slower.
+
+| **Obj** | Meaning |
+|---|---|
+| 0 | Longest (default): the first complete solution when trying the longest runs first. |
+| 1 | Lowest deviation: the complete solution with the lowest maximum deviation. |
+
+## Divide Dist Along Curve
+
+Nickname `DivDist`.
+
+Like Divide Distance, but with a different chord (straight-line) distance per step. Starting at the curve
+start, each point lies exactly the given distance from the previous point.
+
+| Input | Meaning |
+|---|---|
+| **C** | Reference curve. |
+| **Dist** | List of chord distances, one per step (individual spacings, not cumulative). 0 returns the current point; a leading 0 gives the curve start. |
+
+Output: **Pts**. If a distance runs past the end of the curve, a warning is shown and the remaining points are not placed.
+
 ## Section Plane
 
-Found under **Drakehopper  Util  Section Plane** (`SecPlane`).
+Nickname `SecPlane`.
 
-Turns a section line/curve into a vertical plane, the same as HFrame, DePlane and Plane(O, X, Z). **C** is the
-curve, **t** the position (default 0; **N** true = normalized 0-1, false = raw curve parameter). The plane's X
-axis follows the curve's horizontal direction and its Y axis is world Z. Output: **Pl**.
+Creates a plane on a curve at a parameter. By default the plane stands upright and perpendicular to the
+curve, with its Y axis along world Z (the same as HFrame, DePlane and Plane(O, X, Z)).
 
+| Input | Meaning |
+|---|---|
+| **C** | Section line or curve. |
+| **t** | Raw curve parameter (default 0). Reparametrize the curve upstream if you need 0-1. |
+| **Pe** | True (default): perpendicular to the curve. False: parallel to the curve. |
+| **Ve** | True (default): upright. False: lies flat. |
+| **Z** | True (default): use world Z as up, so upright planes stay vertical. False: follow the curve's slope, so a perpendicular plane is exactly 90 degrees to the curve. |
+
+Output: **Pl**.
 ## Installing
 
 Download only [`Install-Components.ps1`](https://raw.githubusercontent.com/Stibbz/Drakehopper-GH/main/Install-Components.ps1), close Rhino, and run it:
