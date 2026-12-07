@@ -137,7 +137,7 @@ Download only [`Install-Drakehopper.ps1`](https://raw.githubusercontent.com/Stib
 powershell -ExecutionPolicy Bypass -File .\Install-Drakehopper.ps1
 ```
 
-It opens a small installer window, downloads the latest release from GitHub and installs `Drakehopper.gha` into Grasshopper's Libraries folder. No .NET SDK needed. Restart Rhino and Grasshopper afterwards.
+It opens a small installer window, downloads the latest release from GitHub and installs `Drakehopper.gha` into Grasshopper's Libraries folder. No .NET SDK needed. Restart Rhino afterwards.
 
 ## Building
 

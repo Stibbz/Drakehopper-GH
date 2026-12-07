@@ -182,7 +182,7 @@ function Install-Drakehopper {
     Move-Item $Temp $Target -Force
     Unblock-File $Target
 
-    Complete "Drakehopper $($release.tag_name) installed.`nRestart Rhino and Grasshopper to use it." "Green"
+    Complete "Drakehopper $($release.tag_name) installed.`nRestart Rhino to use it." "Green"
 }
 
 $form.Add_Shown({
