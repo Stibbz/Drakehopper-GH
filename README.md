@@ -131,7 +131,7 @@ curve, with its Y axis along world Z (the same as HFrame, DePlane and Plane(O, X
 Output: **Pl**.
 ## Installing
 
-Download only [`Install-Drakehopper.ps1`](https://raw.githubusercontent.com/Stibbz/Drakehopper-GH/main/Install-Drakehopper.ps1), close Rhino, and run it:
+Download only [`Install-Drakehopper.ps1`](https://github.com/Stibbz/Drakehopper-GH/releases/latest/download/Install-Drakehopper.ps1), close Rhino, and run it:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Install-Drakehopper.ps1

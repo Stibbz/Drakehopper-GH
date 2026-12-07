@@ -34,4 +34,4 @@ jobs:
         run: |
           $gha = "Drakehopper/bin/Release/Drakehopper.gha"
           if (-not (Test-Path $gha)) { throw "Missing $gha" }
-          gh release upload "${{ github.event.release.tag_name }}" $gha --clobber
+          gh release upload "${{ github.event.release.tag_name }}" $gha Install-Drakehopper.ps1 --clobber
