@@ -98,6 +98,35 @@ $button.FlatAppearance.MouseOverBackColor = [System.Drawing.ColorTranslator]::Fr
 $button.FlatAppearance.MouseDownBackColor = [System.Drawing.ColorTranslator]::FromHtml("#006CBF")
 $form.Controls.Add($button)
 
+# ---- Theme (follows the Windows app light/dark setting) ----------------------
+$isDark = $false
+try {
+    $themeKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+    $isDark = (Get-ItemPropertyValue -Path $themeKey -Name AppsUseLightTheme -ErrorAction Stop) -eq 0
+} catch { }
+
+if ($isDark) {
+    $script:textColor = [System.Drawing.ColorTranslator]::FromHtml("#F0F0F0")
+    $form.BackColor = [System.Drawing.ColorTranslator]::FromHtml("#202225")
+    $subtitle.ForeColor = [System.Drawing.ColorTranslator]::FromHtml("#9AA0A6")
+} else {
+    $script:textColor = [System.Drawing.Color]::Black
+    $form.BackColor = [System.Drawing.SystemColors]::Control
+}
+$status.ForeColor = $script:textColor
+
+# Dark title bar (Windows 10 build 18985+ / Windows 11).
+if ($isDark) {
+    try {
+        $dwmSignature = '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);'
+        Add-Type -Namespace Native -Name Dwm -MemberDefinition $dwmSignature
+        $form.Add_HandleCreated({
+            $useDark = 1
+            [void][Native.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$useDark, 4)
+        })
+    } catch { }
+}
+
 $script:cancelled = $false
 $script:finished = $false
 $button.Add_Click({
@@ -106,9 +135,9 @@ $button.Add_Click({
 $form.Add_FormClosing({ $script:cancelled = $true })
 
 function Set-Status {
-    param([string] $Text, [string] $Color = "Black")
+    param([string] $Text, [string] $Color = "")
     $status.Text = $Text
-    $status.ForeColor = [System.Drawing.Color]::FromName($Color)
+    $status.ForeColor = if ($Color) { [System.Drawing.Color]::FromName($Color) } else { $script:textColor }
     [System.Windows.Forms.Application]::DoEvents()
 }
 
@@ -199,7 +228,7 @@ $form.Add_Shown({
     try {
         Install-Drakehopper
         if (-not $script:finished) {
-            Complete "Cancelled. Nothing was changed." "Gray"
+            Complete "Cancelled. Nothing was changed." ""
         }
     } catch {
         Complete ("Failed: " + $_.Exception.Message) "Firebrick"
