@@ -130,27 +130,37 @@ function Complete {
     Set-Status $Text $Color
 }
 
-# Processes that may hold Drakehopper.gha open: Rhino itself, or Revit when Rhino.Inside.Revit
-# has loaded Rhino into it (then Revit must be closed to release the file).
-function Get-RhinoHosts {
-    foreach ($process in @(Get-Process -Name Rhino, Revit -ErrorAction SilentlyContinue)) {
-        if ($process.ProcessName -eq "Rhino") { $process; continue }
-        try {
-            $hasRhino = $process.Modules | Where-Object { $_.ModuleName -in @("RhinoCommon.dll", "Grasshopper.dll") }
-            if ($hasRhino) { $process }
-        } catch {
-            # Modules not readable: treat Revit as a host to be safe.
-            $process
-        }
+# The real condition for installing is that the .gha is not in use, so test the file itself.
+# This also covers Rhino.Inside.Revit, where the file is held by Revit rather than Rhino.
+function Test-TargetLocked {
+    if (-not (Test-Path -LiteralPath $Target)) { return $false }
+    try {
+        $stream = [System.IO.File]::Open($Target, "Open", "ReadWrite", "None")
+        $stream.Dispose()
+        return $false
+    } catch [System.IO.IOException] {
+        return $true
+    } catch {
+        return $false
     }
+}
+
+# Names of processes that have the .gha loaded, for the message only.
+function Get-LockingProcessNames {
+    $names = foreach ($process in @(Get-Process -Name Rhino, Revit -ErrorAction SilentlyContinue)) {
+        try {
+            if ($process.Modules | Where-Object { $_.FileName -eq $Target }) { $process.ProcessName }
+        } catch { }
+    }
+    @($names | Sort-Object -Unique)
 }
 # ---- Work ------------------------------------------------------------------
 function Install-Drakehopper {
-    $blocking = @(Get-RhinoHosts)
-    if ($blocking.Count -gt 0) {
-        $names = ($blocking | ForEach-Object { $_.ProcessName } | Sort-Object -Unique) -join " and "
-        Set-Status "Close $names to continue. Rhino is loaded there and keeps Drakehopper.gha locked." "DarkOrange"
-        while (@(Get-RhinoHosts).Count -gt 0) {
+    if (Test-TargetLocked) {
+        $names = Get-LockingProcessNames
+        $who = if ($names.Count -gt 0) { $names -join " and " } else { "Rhino (or Revit if you use Rhino.Inside.Revit)" }
+        Set-Status "Drakehopper.gha is in use. Close $who to continue." "DarkOrange"
+        while (Test-TargetLocked) {
             if ($script:cancelled) { return }
             Wait-Ui 500
         }
